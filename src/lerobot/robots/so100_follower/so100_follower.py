@@ -218,7 +218,11 @@ class SO100Follower(Robot):
             goal_pos = ensure_safe_goal_position(goal_present_pos, self.config.max_relative_target)
 
         # Send goal position to the arm
-        self.bus.sync_write("Goal_Position", goal_pos)
+        try:
+            self.bus.sync_write("Goal_Position", goal_pos)
+        except StopIteration:
+            raise RuntimeError("No motor models found in bus: please check motor configuration or motor definitions are properly loaded.")
+
         return {f"{motor}.pos": val for motor, val in goal_pos.items()}
 
     def disconnect(self):
