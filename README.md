@@ -1,3 +1,95 @@
+# About this fork
+
+My fork of 🤗 LeRobot for controlling an **SO100 / SO101 arm** with a webcam (hand gestures), a gamepad or the keyboard.
+It's based on LeRobot commit `d602e81` (Sep 2025) and lives on the `so101-control` branch. The original LeRobot README starts after the line below.
+
+## What changed
+
+| File | Change |
+| --- | --- |
+| `lias/gesture_controller.py` | **New.** Webcam hand tracking with MediaPipe drives the arm. Move your hand up or down to raise or lower the gripper, and left or right to move it in or out. The wrist flex is adjusted to hold the gripper angle. Pinching thumb and index finger together closes the gripper. |
+| `lias/gamepad_controller.py` | **New.** Gamepad control in Cartesian space, built on the lias robot controller. |
+| `src/gamepad.py` | **New.** Standalone joint-by-joint gamepad teleop built directly on LeRobot's SO100/SO101 follower. It doesn't need `lias/`. |
+| `lias/robot_controller.py`, `config.py`, `kinematics.py`, `keyboard_controller.py`, `check_positions.py` | Taken from [robot_MCP](https://github.com/IliaLarchenko/robot_MCP) by Ilia Larchenko (Apache-2.0). My changes: the config is set to so100 on `COM3` with no cameras, and keyboard moves are interpolated so they're smoother. |
+| `lias/main_follower.json` | My follower arm's calibration. |
+| `src/env_so100_config.json` | Config for LeRobot's `gym_manipulator` with gamepad / end-effector control. |
+| `src/lerobot/robots/so100_follower/so100_follower.py` | Raises a clear error instead of a bare `StopIteration` when the motor bus has no motors loaded. |
+| `src/lerobot/teleoperate.py` | Imports the `keyboard` teleoperator so `--teleop.type=keyboard` / `keyboard_ee` work. |
+
+## Setup
+
+1. Install LeRobot from this repo: `pip install -e ".[feetech]"`
+2. Install the extras the controllers use: `pip install mediapipe opencv-python pygame pynput pillow`
+3. In `lias/config.py`, set `DEFAULT_ROBOT_TYPE` (`"so100"` or `"so101"`) and `DEFAULT_SERIAL_PORT`.
+4. Run `python lias/check_positions.py`. It turns the torque off so you can move the arm by hand and read each joint. Put the arm at known angles (0° / 90° / 180°) and enter the readings in `MOTOR_NORMALIZED_TO_DEGREE_MAPPING` in `lias/config.py`.
+
+The lias scripts create the robot without an id, so LeRobot saves their calibration as
+`~/.cache/huggingface/lerobot/calibration/robots/so100_follower/None.json`. By default `src/gamepad.py` uses that same file.
+
+## Usage
+
+```bash
+python lias/check_positions.py        # read-only monitor, torque off
+python lias/gesture_controller.py     # webcam control, ESC to quit
+python lias/keyboard_controller.py
+python lias/gamepad_controller.py
+python src/gamepad.py --port COM3     # add --robot so101, or --debug to print raw pad values
+```
+
+> ⚠️ The arm starts moving as soon as a script connects. For gesture control, keep your hand inside the green box.
+
+**Gesture control** (`lias/gesture_controller.py`)
+
+| Hand | Arm |
+| --- | --- |
+| Wrist up / down in the green box | Arm height (90–370 mm, within reach) |
+| Wrist left / right in the green box | Arm reach (0–100 mm forward) |
+| Thumb–index distance | Gripper open % |
+
+You can change the box size, workspace limits and smoothing at the top of the file.
+
+**Keyboard** (`lias/keyboard_controller.py`)
+
+| Key | Action |
+| --- | --- |
+| W / S | Gripper forward / back |
+| ↑ / ↓ | Gripper up / down |
+| ← / → | Rotate base |
+| R / F | Tilt gripper up / down |
+| A / D | Rotate gripper |
+| Q / E | Open / close gripper |
+| 1–4 | Preset poses |
+| C | Camera snapshot |
+| Esc | Quit (returns to preset 1) |
+
+**Gamepad, Cartesian** (`lias/gamepad_controller.py`)
+
+| Input | Action |
+| --- | --- |
+| Left stick X | Rotate base |
+| Left stick Y | Gripper forward / back |
+| Right stick Y | Gripper up / down |
+| Right stick X | Rotate gripper |
+| A / B | Open / close gripper |
+| X / Y | Preset 1 / 2 |
+| LB / RB | Tilt gripper |
+
+**Gamepad, joint by joint** (`src/gamepad.py`)
+
+| Input | Action |
+| --- | --- |
+| Left stick X / Y | `shoulder_pan` / `shoulder_lift` |
+| Right stick Y | `elbow_flex` |
+| Right stick X | `wrist_roll` |
+| LB / RB | `wrist_flex` down / up |
+| A / B (hold) | Open / close gripper |
+| Start | Back to the pose at startup |
+| Back or Ctrl+C | Quit (returns to the startup pose, then releases torque) |
+
+Flags: `--speed` and `--gripper-speed` set the speed, `--max-step` sets the safety clamp. If your pad numbers its axes differently, edit `AXES` / `BUTTONS` / `STICK_MAP` at the top of the file.
+
+---
+
 <p align="center">
   <img alt="LeRobot, Hugging Face Robotics Library" src="https://raw.githubusercontent.com/huggingface/lerobot/main/media/lerobot-logo-thumbnail.png" width="100%">
   <br/>
